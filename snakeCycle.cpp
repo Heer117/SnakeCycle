@@ -558,7 +558,7 @@ public:
 class Game {
 private:
     // Single source of truth for the number of snakes.
-    static constexpr size_t SNAKE_COUNT = 1;
+    static constexpr size_t SNAKE_COUNT = 2;
 
     Food food;
     std::array<Snake, SNAKE_COUNT> snakes;
