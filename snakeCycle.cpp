@@ -1,4 +1,3 @@
-
 #include <iostream>
 #include <vector>
 #include <cstdlib>
@@ -6,6 +5,7 @@
 #include <algorithm>
 #include <iomanip>
 #include <string>
+#include <array>
 #include <csignal>
 #include <cstdio>
 #include <cctype>
@@ -557,8 +557,11 @@ public:
 // ---------------------------- Game (full UI, input fixed) ----------------------------
 class Game {
 private:
-    Snake snake;
+    // Single source of truth for the number of snakes.
+    static constexpr size_t SNAKE_COUNT = 2;
+
     Food food;
+    std::array<Snake, SNAKE_COUNT> snakes;
     GameBoard board;
     int score;
     int highScore;
@@ -679,7 +682,7 @@ public:
         std::signal(SIGTERM, sigintHandler);
 
         Console::setWindowSize(80, 30);
-        food.generateFood(board.getWidth(), board.getHeight(), snake.getBody());
+food.generateFood(board.getWidth(), board.getHeight(), snakes[0].getBody());
         oldFoodPos = food.getPosition();
     }
 
@@ -687,107 +690,191 @@ public:
         Console::cleanup();
     }
 
-    void processInput() {
-        if (!Console::kbhit()) return;
-        int key = Console::getch(); // non-blocking read
+void processInput() {
+    if (!Console::kbhit()) return;
+
+    int key = Console::getch();
 
 #ifdef _WIN32
-        if (key == 0 || key == 224) {
-            int k2 = Console::getch_wait();
-            switch (k2) {
-                case 72: snake.setDirection(UP); break;
-                case 80: snake.setDirection(DOWN); break;
-                case 75: snake.setDirection(LEFT); break;
-                case 77: snake.setDirection(RIGHT); break;
-            }
-        } else {
-            key = std::tolower(key);
-            switch (key) {
-                case 'w': snake.setDirection(UP); break;
-                case 's': snake.setDirection(DOWN); break;
-                case 'a': snake.setDirection(LEFT); break;
-                case 'd': snake.setDirection(RIGHT); break;
-                case 'p': paused = !paused; break;
-                case 'q': gameRunning = false; break;
-            }
+
+    if (key == 0 || key == 224) {
+        int k2 = Console::getch_wait();
+
+        switch (k2) {
+            case 72:
+                snakes[0].setDirection(UP);
+                break;
+
+            case 80:
+                snakes[0].setDirection(DOWN);
+                break;
+
+            case 75:
+                snakes[0].setDirection(LEFT);
+                break;
+
+            case 77:
+                snakes[0].setDirection(RIGHT);
+                break;
         }
-#else
-        // On Unix arrow keys are sequences: 27, '[', 'A'/'B'/'C'/'D'
-        if (key == 27) {
-            // small wait to allow sequence bytes to arrive
-            Console::sleep(8);
-            if (Console::kbhit()) {
-                int next = Console::getch();
-                if (next == '[') {
-                    // wait a bit for final byte
-                    Console::sleep(4);
-                    if (Console::kbhit()) {
-                        int code = Console::getch();
-                        if (code == 'A') snake.setDirection(UP);
-                        else if (code == 'B') snake.setDirection(DOWN);
-                        else if (code == 'C') snake.setDirection(RIGHT);
-                        else if (code == 'D') snake.setDirection(LEFT);
-                    }
-                }
-            }
-        } else {
-            key = std::tolower(key);
-            switch (key) {
-                case 'w': snake.setDirection(UP); break;
-                case 's': snake.setDirection(DOWN); break;
-                case 'a': snake.setDirection(LEFT); break;
-                case 'd': snake.setDirection(RIGHT); break;
-                case 'p': paused = !paused; break;
-                case 'q': gameRunning = false; break;
-            }
+    }
+    else {
+        key = std::tolower(key);
+
+        switch (key) {
+            case 'w':
+                snakes[0].setDirection(UP);
+                break;
+
+            case 's':
+                snakes[0].setDirection(DOWN);
+                break;
+
+            case 'a':
+                snakes[0].setDirection(LEFT);
+                break;
+
+            case 'd':
+                snakes[0].setDirection(RIGHT);
+                break;
+
+            case 'p':
+                paused = !paused;
+                break;
+
+            case 'q':
+                gameRunning = false;
+                break;
         }
-#endif
     }
 
-    void update() {
-        if (gameOver || paused) return;
+#else
 
-        foodEaten = false;
-        snake.move();
-        updateGameSpeed();
+    if (key == 27) {
+        Console::sleep(8);
 
-        Position head = snake.getHead();
+        if (Console::kbhit()) {
+            int next = Console::getch();
+
+            if (next == '[') {
+                Console::sleep(4);
+
+                if (Console::kbhit()) {
+                    int code = Console::getch();
+
+                    if (code == 'A')
+                        snakes[0].setDirection(UP);
+                    else if (code == 'B')
+                        snakes[0].setDirection(DOWN);
+                    else if (code == 'C')
+                        snakes[0].setDirection(RIGHT);
+                    else if (code == 'D')
+                        snakes[0].setDirection(LEFT);
+                }
+            }
+        }
+    }
+    else {
+        key = std::tolower(key);
+
+        switch (key) {
+            case 'w':
+                snakes[0].setDirection(UP);
+                break;
+
+            case 's':
+                snakes[0].setDirection(DOWN);
+                break;
+
+            case 'a':
+                snakes[0].setDirection(LEFT);
+                break;
+
+            case 'd':
+                snakes[0].setDirection(RIGHT);
+                break;
+
+            case 'p':
+                paused = !paused;
+                break;
+
+            case 'q':
+                gameRunning = false;
+                break;
+        }
+    }
+
+#endif
+}
+
+   void update() {
+    if (gameOver || paused) return;
+
+    foodEaten = false;
+
+    for (size_t i = 0; i < SNAKE_COUNT; ++i) {
+
+        snakes[i].move();
+
+        Position head = snakes[i].getHead();
+
+        // Check wall collision
         if (!board.isValidPosition(head)) {
             gameOver = true;
             return;
         }
 
-        if (snake.checkSelfCollision()) {
+        // Check self collision
+        if (snakes[i].checkSelfCollision()) {
             gameOver = true;
             return;
         }
 
+        // Check food collision
         if (head == food.getPosition()) {
             score += food.getValue();
-            snake.grow();
+
+            snakes[i].grow();
+
             foodEaten = true;
             oldFoodPos = food.getPosition();
-            food.generateFood(board.getWidth(), board.getHeight(), snake.getBody());
+
+            food.generateFood(
+                board.getWidth(),
+                board.getHeight(),
+                snakes[i].getBody()
+            );
         }
     }
 
+    updateGameSpeed();
+}
     void render() {
-        board.drawBorder();
+    board.drawBorder();
 
-        if (foodEaten) {
-            board.eraseFood(oldFoodPos);
-        }
-
-        board.drawSnake(snake);
-        board.drawFood(food);
-        board.displayHeader(score, highScore, snake.getLength(), currentLevel);
-        board.displayPauseMessage(paused);
-
-        if (gameOver) {
-            showGameOverScreen();
-        }
+    if (foodEaten) {
+        board.eraseFood(oldFoodPos);
     }
 
+    for (size_t i = 0; i < SNAKE_COUNT; ++i) {
+        board.drawSnake(snakes[i]);
+    }
+
+    board.drawFood(food);
+
+    board.displayHeader(
+        score,
+        highScore,
+        snakes[0].getLength(),
+        currentLevel
+    );
+
+    board.displayPauseMessage(paused);
+
+    if (gameOver) {
+        showGameOverScreen();
+    }
+}
     void handleGameOver() {
         if (!gameOver) return;
 
@@ -806,18 +893,26 @@ public:
         }
     }
 
-    void restart() {
-        snake.reset();
-        score = 0;
-        gameOver = false;
-        paused = false;
-        gameSpeed = 150;
-        currentLevel = "Level 1";
-        food.generateFood(board.getWidth(), board.getHeight(), snake.getBody());
-        Console::clearScreen();
-        board.resetDrawnFlags();
+  void restart() {
+    for (size_t i = 0; i < SNAKE_COUNT; ++i) {
+        snakes[i].reset();
     }
 
+    score = 0;
+    gameOver = false;
+    paused = false;
+    gameSpeed = 150;
+    currentLevel = "Level 1";
+
+    food.generateFood(
+        board.getWidth(),
+        board.getHeight(),
+        snakes[0].getBody()
+    );
+
+    Console::clearScreen();
+    board.resetDrawnFlags();
+}
     bool isRunning() const { return gameRunning; }
 
     void run() {
